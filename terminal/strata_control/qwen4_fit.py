@@ -14,6 +14,8 @@ marked ESTIMATE so a lane that measures can change one line.
 
 from __future__ import annotations
 
+import os
+
 GIB = 1 << 30
 GIB_TO_GB = 1.073741824
 
@@ -1120,7 +1122,20 @@ def sycl_drafter_need_gib(build, drafter: str = "mtp") -> float | None:
     return None
 
 
+def b60_mtp_override() -> bool:
+    """Fork b60: allow Qwen4 MTP under Intel Arc spill when STRATA_B60_MTP is set.
+
+    Validated on the 24 GB Arc Pro B60 (UD-Q4_K_XL needs 26.9 GiB at 128K):
+    MTP+spill was faster and greedy-identity checked before this fork;
+    upstream still blocks it (GATE-INTEL 2026-12-08).
+    Unset keeps the upstream gate, so tests and other machines are unchanged.
+    """
+    return os.environ.get("STRATA_B60_MTP", "").strip().lower() in ("1", "on", "true", "yes")
+
+
 def sycl_drafter_unfit(build, vram_gib, drafter: str = "mtp") -> bool:
+    if b60_mtp_override():
+        return False
     """Intel Arc: True when a drafter named by the person must not start for `build` on a card of `vram_gib` (it does not fit with that drafter).
     DFlash2 is verified lossless (128/128 exact) and +87% faster under spill on Intel Arc Battlemage (0.2.37), so it stays ON under spill; MTP under spill stays blocked.
     Unknown video memory or build: False."""
